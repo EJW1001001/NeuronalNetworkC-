@@ -1,113 +1,206 @@
-# NeuralNet: A Lightweight Neural Network Library in C++
+# NeuralNet: a small neural-network library in C++17
 
-## Overview
-
-NeuralNet is a lightweight neural network library implemented in C++. This project demonstrates the creation of a neural network from scratch, including core components such as neurons, layers, activation functions, loss functions, and optimizers. The library is designed to be simple yet powerful, with optimizations for performance using OpenMP for parallel processing.
+NeuralNet is a from-scratch feed-forward neural network library written in
+modern C++ with no dependencies. You stack fully connected layers, pick an
+activation per layer, a loss and an optimiser, and train with back-propagation.
+It is a learning/portfolio project: small enough to read in an hour, tested
+well enough (including numerical gradient checks) to trust.
 
 ## Features
 
-- **Core Components**:
-  - Neurons and Layers: Fundamental building blocks of the neural network.
-  - Activation Functions: Includes ReLU, Sigmoid, and more.
-  - Loss Functions: Binary Cross-Entropy and Mean Squared Error.
-  - Optimizers: Adam, SGD, and RMSProp.
+- **Dense layers** with per-layer activation: `sigmoid`, `tanh`, `relu`, any
+  lambda (with an optional explicit derivative); `softmax` is available as a
+  standalone function.
+- **Back-propagation** through any number of layers (online training: one
+  optimiser step per sample).
+- **Losses:** mean squared error, binary cross-entropy (numerically clamped), or
+  any custom `loss(y_true, y_pred)` (gradient estimated by finite differences).
+- **Optimisers:** SGD, Adam, RMSProp. `Adam` / `RMSProp` are stateful objects, so
+  separate models never share optimiser state.
+- **Reproducible:** weight initialisation uses a seeded `std::mt19937`
+  (`Neuron::seed`).
+- **Tested:** 37 unit tests, no framework needed, run by CTest.
+- Optional **OpenMP** parallelism for layers with 256+ neurons.
 
-- **Parallel Processing**:
-  - OpenMP integration for efficient forward propagation in layers.
+## Build
 
-- **Modular Design**:
-  - Easy-to-extend architecture for adding new layers, activation functions, or optimizers.
+Prerequisites: a C++17 compiler (GCC 9+, Clang 10+, MSVC 2019+) and CMake 3.10+.
+OpenMP is optional and picked up automatically if present.
 
-- **Examples and Tests**:
-  - Includes an XOR example to demonstrate the network's functionality.
-  - Unit tests to validate the implementation.
-
-## Project Structure
-
-```plaintext
-NeuralNet/
-├── examples/          # Example usage of the library (e.g., XOR problem)
-├── include/
-│   └── neuralnet/     # Header files for the library
-├── src/               # Source files for the library
-├── tests/             # Unit tests for the library
-└── CMakeLists.txt     # Build configuration
-```
-
-## Getting Started
-
-### Prerequisites
-
-- C++17 or later
-- CMake 3.10 or later
-- OpenMP support
-
-### Build Instructions
-
-1. Clone the repository:
-
-   ```bash
-   git clone <repository-url>
-   cd NeuralNet
-   ```
-
-2. Create a build directory and configure the project:
-
-   ```bash
-   mkdir build
-   cd build
-   cmake ..
-   ```
-
-3. Build the project:
-
-   ```bash
-   cmake --build .
-   ```
-
-### Running Examples
-
-To run the XOR example:
+### Linux / macOS
 
 ```bash
-./examples/xor_example
+git clone https://github.com/EJW1001001/neuronalnetworkc-.git
+cd neuronalnetworkc-
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
 ```
 
-To run the unit tests:
+### Windows (Visual Studio / MSVC)
+
+```bat
+cmake -S . -B build
+cmake --build build --config Release
+```
+
+(`cmake -S NeuralNet -B build` also works: the library has its own
+`CMakeLists.txt` and can be used as a sub-project.)
+
+CMake options (all `ON`/`OFF`): `NEURALNET_BUILD_EXAMPLES`, `NEURALNET_BUILD_TESTS`,
+`NEURALNET_WARNINGS` (default ON, `-Wall -Wextra -Wpedantic` or `/W4`),
+`NEURALNET_SANITIZERS` (default OFF, AddressSanitizer + UBSan on GCC/Clang),
+`NEURALNET_USE_OPENMP` (default ON).
+
+## Run the examples
 
 ```bash
-./tests/test_neuralnet
+./build/NeuralNet/xor_example          # Windows: build\NeuralNet\Release\xor_example.exe
+./build/NeuralNet/regression_example
 ```
 
-## Implementation Details
+Output of `xor_example` (deterministic, because the seed is fixed):
 
-### Neurons and Layers
+```text
+Loss before training: 0.6960
+Loss after 1000 epochs: 0.0002
+Input: 0.0000, 0.0000 -> Output: 0.0002 (expected 0.0000)
+Input: 0.0000, 1.0000 -> Output: 0.9998 (expected 1.0000)
+Input: 1.0000, 0.0000 -> Output: 0.9999 (expected 1.0000)
+Input: 1.0000, 1.0000 -> Output: 0.0001 (expected 0.0000)
+XOR learned: yes
+```
 
-- Each neuron performs a weighted sum of its inputs and applies an activation function.
-- Layers manage multiple neurons and handle forward propagation.
+## Usage
 
-### Activation Functions
+This is `NeuralNet/examples/xor_example.cpp` (compiled and run by CTest):
 
-- Implemented as reusable components, allowing dynamic selection during runtime.
+```cpp
+#include "neuralnet/Model.h"
+#include "neuralnet/Optimizers.h"
 
-### Loss Functions
+Model model;
+model.addLayer(Layer(4, 2, ActivationFunctions::tanh));    // 2 inputs -> 4 hidden
+model.addLayer(Layer(1, 4, ActivationFunctions::sigmoid)); // 4 -> 1 output
+model.compile(LossFunctions::binaryCrossEntropy, Adam(0.05));
 
-- Binary Cross-Entropy: Suitable for classification tasks.
-- Mean Squared Error: Suitable for regression tasks.
+std::vector<std::vector<double>> X = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
+std::vector<std::vector<double>> Y = {{0}, {1}, {1}, {0}};
+model.fit(X, Y, 1000);                      // 1000 epochs, one update per sample
 
-### Optimizers
+double loss = model.evaluate(X, Y);         // mean loss over a data set
+double p = model.predict({1, 0})[0];        // forward pass -> ~0.9999
+```
 
-- Adam: Combines the advantages of RMSProp and Momentum.
-- SGD: Stochastic Gradient Descent.
-- RMSProp: Adaptive learning rate optimization.
+Other useful calls: `Optimizers::makeSgd(0.1)` for plain SGD, `Neuron::seed(n)`
+to change the initial weights, `model.parameters()` / `setParameters()` to read
+or restore weights, and `model.computeGradients(x, y, grads)` for gradient
+checking. See `examples/regression_example.cpp` for a regression network with a
+custom identity output activation. All public classes carry Doxygen comments in
+`NeuralNet/include/neuralnet/`.
 
-### OpenMP Integration
+## Architecture
 
-- Forward propagation in layers is parallelized using OpenMP, significantly improving performance for large networks.
+```mermaid
+classDiagram
+    class Model {
+        -vector~Layer~ layers
+        -LossFn lossFunction
+        -OptimizerFn optimizer
+        +addLayer(Layer)
+        +compile(loss, optimizer)
+        +fit(X, Y, epochs)
+        +predict(x) vector
+        +evaluate(X, Y) double
+        +computeGradients(x, y, grads) double
+    }
+    class Layer {
+        -vector~Neuron~ neurons
+        -function activation
+        -function derivative
+        +forward(x)
+        +forwardTrain(x, z)
+        +backward(x, z, dOut, dParams)
+    }
+    class Neuron {
+        +vector~double~ weights
+        +double bias
+        +activate(x, f)
+        +preActivation(x)
+        +seed(n)$
+    }
+    class ActivationFunctions {
+        <<static>>
+        sigmoid / tanh / relu / softmax
+        and their derivatives
+    }
+    class LossFunctions {
+        <<static>>
+        meanSquaredError
+        binaryCrossEntropy
+        and their gradients
+    }
+    class Optimizers {
+        <<static>>
+        sgd / adam / rmsprop / makeSgd
+    }
+    class Adam { +operator()(params, grads) }
+    class RMSProp { +operator()(params, grads) }
 
-## Future Work
+    Model "1" *-- "1..*" Layer : owns, in order
+    Layer "1" *-- "0..*" Neuron : owns
+    Layer ..> ActivationFunctions : activation passed in (std::function)
+    Model ..> LossFunctions : loss passed in (std::function)
+    Model ..> Optimizers : optimizer passed in (std::function)
+    Model ..> Adam : optimizer passed in (std::function)
+    Model ..> RMSProp : optimizer passed in (std::function)
+```
 
-- Add support for GPU acceleration.
-- Implement additional activation functions and optimizers.
-- Expand the library with more complex examples.
+**Training step** (`Model::fit`, per sample): forward through every layer while
+recording inputs and pre-activations -> loss and loss gradient on the output ->
+`Layer::backward` from the last layer to the first -> concatenate all parameter
+gradients -> one call `optimizer(parameters, gradients)` -> write parameters
+back. The activation, loss and optimiser are plain `std::function`s; for the
+built-in ones the library recognises them and uses analytic derivatives,
+otherwise it falls back to finite differences.
 
+```text
+.
+├── CMakeLists.txt             # root entry point (enable_testing + add_subdirectory)
+├── NeuralNet/
+│   ├── CMakeLists.txt         # neuralnet static library, examples, tests
+│   ├── include/neuralnet/     # Activations.h Layer.h LossFunctions.h Model.h Neuron.h Optimizers.h
+│   ├── src/                   # implementations
+│   ├── examples/              # xor_example.cpp, regression_example.cpp
+│   └── tests/test_neuralnet.cpp
+└── REVIEW_REPORT.md           # what was reviewed/fixed and what is left
+```
+
+## Run the tests
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DNEURALNET_SANITIZERS=ON   # sanitizers optional
+cmake --build build
+ctest --test-dir build --output-on-failure      # or: cd build && ctest --output-on-failure
+```
+
+CTest runs `neuralnet_unit_tests` (37 tests: activations and derivatives, loss
+values and gradients, optimiser update rules, shape validation, numerical
+gradient checking of back-propagation, training XOR with Adam / SGD / RMSProp,
+linear regression) plus both examples. You can also run
+`build/NeuralNet/test_neuralnet` directly for per-test output.
+
+## Limitations and roadmap
+
+- Dense layers only; no convolution, dropout, batch normalisation or
+  regularisation.
+- Training is online (batch size 1, no shuffling); no mini-batches.
+- Activations are scalar `double(double)`, so softmax cannot be a layer
+  activation, and there is no categorical cross-entropy yet.
+- Plain SGD has no momentum; Adam/RMSProp hyper-parameters are fixed in the
+  static `Optimizers::adam` / `rmsprop` helpers (use the classes to tune them).
+- Tiny nets can get stuck: e.g. SGD + MSE on a 2-4-1 XOR network stalls at loss
+  0.25 for some seeds, and the original 2-2-1 ReLU network with Adam at lr 0.001 does not solve XOR in 1000
+  epochs. Initialisation is plain uniform [-0.5, 0.5), not Xavier/He.
+- No model save/load (serialization).
+- Roadmap: mini-batches and shuffling, Xavier/He init, softmax + categorical
+  cross-entropy layer, SGD momentum, serialization, optional GPU/BLAS backend.
