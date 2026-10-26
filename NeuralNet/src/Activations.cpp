@@ -1,46 +1,49 @@
 #include "neuralnet/Activations.h"
 
-/**
- * Sigmoid activation function.
- * 
- * @param x Input value.
- * @return The result of applying the sigmoid function.
- */
-double ActivationFunctions::sigmoid(double x) {
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+double ActivationFunctions::sigmoid(double x) noexcept {
     return 1.0 / (1.0 + std::exp(-x));
 }
 
-/**
- * ReLU activation function.
- * 
- * @param x Input value.
- * @return The result of applying the ReLU function.
- */
-double ActivationFunctions::relu(double x) {
-    return x > 0 ? x : 0;
+double ActivationFunctions::relu(double x) noexcept {
+    return x > 0 ? x : 0.0;
 }
 
-/**
- * Tanh activation function.
- * 
- * @param x Input value.
- * @return The result of applying the tanh function.
- */
-double ActivationFunctions::tanh(double x) {
+double ActivationFunctions::tanh(double x) noexcept {
     return std::tanh(x);
 }
 
-/**
- * Softmax activation function for a specific index.
- * 
- * @param inputs Vector of input values.
- * @param index Index for which to calculate the softmax value.
- * @return The softmax value for the specified index.
- */
 double ActivationFunctions::softmax(const std::vector<double>& inputs, size_t index) {
+    if (inputs.empty() || index >= inputs.size()) {
+        throw std::invalid_argument("softmax: empty input or index out of range");
+    }
+    const double max_val = *std::max_element(inputs.begin(), inputs.end());
     double sum_exp = 0.0;
     for (double val : inputs) {
-        sum_exp += std::exp(val);
+        sum_exp += std::exp(val - max_val);
     }
-    return std::exp(inputs[index]) / sum_exp;
+    return std::exp(inputs[index] - max_val) / sum_exp;
+}
+
+double ActivationFunctions::sigmoidDerivative(double x) noexcept {
+    const double s = sigmoid(x);
+    return s * (1.0 - s);
+}
+
+double ActivationFunctions::reluDerivative(double x) noexcept {
+    return x > 0 ? 1.0 : 0.0;
+}
+
+double ActivationFunctions::tanhDerivative(double x) noexcept {
+    const double t = std::tanh(x);
+    return 1.0 - t * t;
+}
+
+double ActivationFunctions::softmaxDerivative(const std::vector<double>& inputs, size_t i, size_t j) {
+    const double si = softmax(inputs, i);
+    const double sj = softmax(inputs, j);
+    return si * ((i == j ? 1.0 : 0.0) - sj);
 }

@@ -1,32 +1,45 @@
 #include "neuralnet/Neuron.h"
 
-/**
- * Constructor for the Neuron class.
- * Initializes the weights and bias for the neuron.
- * 
- * @param num_inputs Number of inputs to the neuron.
- */
-Neuron::Neuron(int num_inputs)
-{
-    weights.resize(num_inputs);
+#include <random>
+#include <stdexcept>
 
-    for (auto &w : weights)
-        w = ((rand() % 100) / 100.0 - 0.5);
-    bias = 0.0;
+namespace {
+
+constexpr unsigned int kDefaultSeed = 42u;
+
+std::mt19937& generator() {
+    static std::mt19937 gen(kDefaultSeed);
+    return gen;
 }
 
-/**
- * Activates the neuron by applying the activation function to the weighted sum of inputs.
- * 
- * @param inputs Vector of input values.
- * @param activationFunc Activation function to apply.
- * @return The output of the neuron after applying the activation function.
- */
-double Neuron::activate(const std::vector<double> &inputs, std::function<double(double)> activationFunc)
-{
-    double z = 0.0;
-    for (size_t i = 0; i < inputs.size(); ++i)
+} // namespace
+
+Neuron::Neuron(int num_inputs) : bias(0.0) {
+    if (num_inputs < 0) {
+        throw std::invalid_argument("Neuron: num_inputs must be >= 0");
+    }
+    weights.resize(static_cast<size_t>(num_inputs));
+    std::uniform_real_distribution<double> dist(-0.5, 0.5);
+    for (auto& w : weights) {
+        w = dist(generator());
+    }
+}
+
+double Neuron::preActivation(const std::vector<double>& inputs) const {
+    if (inputs.size() != weights.size()) {
+        throw std::invalid_argument("Neuron: input size does not match weight count");
+    }
+    double z = bias;
+    for (size_t i = 0; i < inputs.size(); ++i) {
         z += weights[i] * inputs[i];
-    z += bias;
-     return activationFunc(z);
+    }
+    return z;
+}
+
+double Neuron::activate(const std::vector<double>& inputs, const std::function<double(double)>& activationFunc) const {
+    return activationFunc(preActivation(inputs));
+}
+
+void Neuron::seed(unsigned int seed) {
+    generator().seed(seed);
 }
